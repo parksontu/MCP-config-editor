@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MCP 設定檔編輯器</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background-color: #f4f7f9;
+            color: #333;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+        }
+        .container {
+            width: 100%;
+            max-width: 900px;
+            background: #fff;
+            padding: 25px;
+            border-radius: 8px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.08);
+        }
+        h1 {
+            text-align: center;
+            color: #2c3e50;
+            margin-bottom: 25px;
+        }
+        textarea {
+            width: 100%;
+            box-sizing: border-box;
+            border: 1px solid #dcdfe6;
+            border-radius: 4px;
+            padding: 10px;
+            font-family: 'Courier New', Courier, monospace;
+            font-size: 14px;
+            margin-bottom: 10px;
+            transition: border-color 0.2s;
+        }
+        textarea:focus {
+            border-color: #409eff;
+            outline: none;
+        }
+        #main-config-input {
+            height: 400px;
+        }
+        #add-mcp-input {
+            height: 100px;
+        }
+        .controls, .add-mcp-section {
+            margin-bottom: 20px;
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        button {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 500;
+            transition: background-color 0.2s, color 0.2s;
+        }
+        .btn-primary { background-color: #409eff; color: white; }
+        .btn-primary:hover { background-color: #66b1ff; }
+        .btn-success { background-color: #67c23a; color: white; }
+        .btn-success:hover { background-color: #85ce61; }
+        .btn-danger { background-color: #f56c6c; color: white; }
+        .btn-danger:hover { background-color: #f78989; }
+        .btn-warning { background-color: #e6a23c; color: white; }
+        .btn-warning:hover { background-color: #ebb563; }
+        
+        #status-message {
+            padding: 10px;
+            border-radius: 4px;
+            margin-bottom: 20px;
+            font-weight: bold;
+            display: none; /* Hidden by default */
+        }
+        .status-error {
+            color: #f56c6c;
+            background-color: #fef0f0;
+            border: 1px solid #fbc4c4;
+            display: block;
+        }
+        .status-success {
+            color: #67c23a;
+            background-color: #f0f9eb;
+            border: 1px solid #c2e7b0;
+            display: block;
+        }
+
+        h2 {
+            font-size: 18px;
+            color: #303133;
+            border-bottom: 2px solid #ebeef5;
+            padding-bottom: 10px;
+            margin-top: 20px;
+            margin-bottom: 15px;
+        }
+        #mcp-buttons-container {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            padding-bottom: 10px;
+        }
+        .mcp-button {
+            background-color: #909399;
+            color: white;
+        }
+        .mcp-button:hover {
+            background-color: #a6a9ad;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>MCP 設定檔編輯器</h1>
+
+    <h2>主設定檔</h2>
+    <textarea id="main-config-input" placeholder="在此貼上您的 MCP JSON 設定檔..."></textarea>
+    <div id="status-message"></div>
+    <div class="controls">
+        <button id="execute-btn" class="btn-primary">執行</button>
+        <button id="save-btn" class="btn-success">儲存</button>
+        <button id="clear-btn" class="btn-danger">清除</button>
+    </div>
+
+    <h2>偵測到的 MCPs (點擊可刪除)</h2>
+    <div id="mcp-buttons-container">
+        <p>請先點擊「執行」來分析設定檔。</p>
+    </div>
+
+    <h2>新增 MCP 段落</h2>
+    <textarea id="add-mcp-input" placeholder='在此貼上要新增到 "mcpServers" 物件中的 MCP，例如：
+{
+  "my-new-mcp": {
+    "command": "...",
+    "args": []
+  }
+}'></textarea>
+    <div class="add-mcp-section">
+        <button id="add-btn" class="btn-warning">加入</button>
+    </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    const mainConfigInput = document.getElementById('main-config-input');
+    const statusMessage = document.getElementById('status-message');
+    const mcpButtonsContainer = document.getElementById('mcp-buttons-container');
+    const addMcpInput = document.getElementById('add-mcp-input');
+    
+    const executeBtn = document.getElementById('execute-btn');
+    const saveBtn = document.getElementById('save-btn');
+    const clearBtn = document.getElementById('clear-btn');
+    const addBtn = document.getElementById('add-btn');
+
+    let currentConfig = null;
+
+    // 1. 執行與驗證
+    executeBtn.addEventListener('click', () => {
+        const configText = mainConfigInput.value;
+        if (!configText.trim()) {
+            showStatus('輸入框內容為空！', 'error');
+            currentConfig = null;
+            updateMcpButtons();
+            return;
+        }
+        try {
+            currentConfig = JSON.parse(configText);
+            showStatus('JSON 語法正確，可正常執行。', 'success');
+            mainConfigInput.value = JSON.stringify(currentConfig, null, 2);
+            updateMcpButtons();
+        } catch (e) {
+            showStatus(`JSON 語法錯誤：${e.message}`, 'error');
+            currentConfig = null;
+            updateMcpButtons();
+        }
+    });
+
+    // 2. 存檔
+    saveBtn.addEventListener('click', () => {
+        if (!currentConfig) {
+            showStatus('沒有可儲存的正確設定檔。請先「執行」並修正錯誤。', 'error');
+            return;
+        }
+        try {
+            const configText = JSON.stringify(currentConfig, null, 2);
+            const blob = new Blob([configText], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'config.json';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showStatus('檔案已開始下載。', 'success');
+        } catch(e) {
+             showStatus(`儲存時發生錯誤：${e.message}`, 'error');
+        }
+    });
+    
+    // 3. 新增 MCP
+    addBtn.addEventListener('click', () => {
+        const newMcpText = addMcpInput.value;
+        if (!currentConfig || typeof currentConfig.mcpServers !== 'object' || currentConfig.mcpServers === null) {
+            showStatus('請先載入並驗證一個包含 "mcpServers" 物件的設定檔。', 'error');
+            return;
+        }
+        if (!newMcpText.trim()) {
+            showStatus('新增 MCP 的輸入框為空。', 'error');
+            return;
+        }
+
+        try {
+            const newMcpObject = JSON.parse(newMcpText);
+             if (typeof newMcpObject !== 'object' || newMcpObject === null || Array.isArray(newMcpObject)) {
+                showStatus('新增的內容必須是一個 JSON 物件，例如 {"my-mcp": {"command": "..."}}', 'error');
+                return;
+            }
+            
+            // 將新物件合併到 mcpServers 物件
+            Object.assign(currentConfig.mcpServers, newMcpObject);
+            
+            mainConfigInput.value = JSON.stringify(currentConfig, null, 2);
+            addMcpInput.value = ''; // 清空小輸入框
+            showStatus('成功加入新的 MCP 到 mcpServers。', 'success');
+            updateMcpButtons();
+
+        } catch (e) {
+            showStatus(`新增的 MCP 段落語法錯誤：${e.message}`, 'error');
+        }
+    });
+
+    // 4. 清除
+    clearBtn.addEventListener('click', () => {
+        mainConfigInput.value = '';
+        addMcpInput.value = '';
+        currentConfig = null;
+        hideStatus();
+        updateMcpButtons();
+    });
+
+    // --- 狀態顯示函式 (已修改) ---
+    function showStatus(message, type) {
+        if (!statusMessage) return;
+        statusMessage.textContent = message;
+        statusMessage.className = type === 'error' ? 'status-error' : 'status-success';
+        statusMessage.style.display = 'block'; // 明確設定為可見
+    }
+
+    function hideStatus() {
+        if (!statusMessage) return;
+        statusMessage.textContent = '';
+        statusMessage.className = ''; // 清除 class
+        statusMessage.style.display = 'none'; // 明確設定為隱藏
+    }
+
+    function updateMcpButtons() {
+        mcpButtonsContainer.innerHTML = ''; // 清空現有按鈕
+        if (!currentConfig || typeof currentConfig.mcpServers !== 'object' || currentConfig.mcpServers === null || Array.isArray(currentConfig.mcpServers)) {
+            mcpButtonsContainer.innerHTML = '<p>在設定檔中未找到 "mcpServers" 物件，或格式不正確。</p>';
+            return;
+        }
+
+        const mcpKeys = Object.keys(currentConfig.mcpServers);
+        if (mcpKeys.length === 0) {
+            mcpButtonsContainer.innerHTML = '<p>此設定檔的 "mcpServers" 中沒有可分析的 MCP。</p>';
+            return;
+        }
+
+        mcpKeys.forEach(key => {
+            const button = document.createElement('button');
+            button.textContent = key;
+            button.className = 'mcp-button';
+            button.title = `點擊以刪除 ${key}`;
+            button.addEventListener('click', () => {
+                delete currentConfig.mcpServers[key];
+                mainConfigInput.value = JSON.stringify(currentConfig, null, 2);
+                showStatus(`已刪除 MCP: ${key}`, 'success');
+                updateMcpButtons(); // 重新整理按鈕
+            });
+            mcpButtonsContainer.appendChild(button);
+        });
+    }
+});
+</script>
+
+</body>
+</html>
